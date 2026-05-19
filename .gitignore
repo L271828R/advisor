@@ -1,0 +1,43 @@
+# Build output
+build/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+Makefile
+*.make
+
+# Downloaded at configure time (CMake fetches these automatically on first build)
+mermaid.min.js
+highlight.min.js
+highlight-light.min.css
+highlight-dark.min.css
+
+# Compiled objects
+*.o
+*.a
+*.dylib
+*.so
+
+# User data (stored in ~/.advisor/)
+*.db
+*.db-wal
+*.db-shm
+
+# Logs
+*.log
+
+# macOS
+.DS_Store
+.AppleDouble
+*.xcodeproj/
+*.xcworkspace/
+
+# Claude Code local settings
+.claude/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

@@ -1,0 +1,103 @@
+#include "llm_response.h"
+#include <cctype>
+
+static std::string trim(const std::string& s) {
+    const std::string ws = " \t\r\n";
+    auto start = s.find_first_not_of(ws);
+    if (start == std::string::npos) return "";
+    auto end = s.find_last_not_of(ws);
+    return s.substr(start, end - start + 1);
+}
+
+std::string JsonEscape(const std::string& text) {
+    std::string out;
+    out.reserve(text.size());
+    for (char c : text) {
+        if      (c == '"')  out += "\\\"";
+        else if (c == '\\') out += "\\\\";
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\t') out += "\\t";
+        else                out += c;
+    }
+    return out;
+}
+
+std::string ExtractJSONString(const std::string& json, const std::string& key) {
+    std::string needle = "\"" + key + "\"";
+    auto pos = json.find(needle);
+    if (pos == std::string::npos) return "";
+    pos += needle.size();
+    while (pos < json.size() && std::isspace((unsigned char)json[pos])) ++pos;
+    if (pos >= json.size() || json[pos] != ':') return "";
+    ++pos;
+    while (pos < json.size() && std::isspace((unsigned char)json[pos])) ++pos;
+    if (pos >= json.size() || json[pos] != '"') return "";
+    ++pos;
+
+    std::string val;
+    bool esc = false;
+    for (std::size_t i = pos; i < json.size(); ++i) {
+        if (esc) {
+            switch (json[i]) {
+                case 'n':  val += '\n'; break;
+                case 't':  val += '\t'; break;
+                case 'r':  val += '\r'; break;
+                case '"':  val += '"';  break;
+                case '\\': val += '\\'; break;
+                case 'u': {
+                    if (i + 4 < json.size()) {
+                        unsigned int cp = 0;
+                        for (int k = 1; k <= 4; ++k) {
+                            unsigned char h = (unsigned char)json[i + k];
+                            cp <<= 4;
+                            if (h >= '0' && h <= '9')      cp += h - '0';
+                            else if (h >= 'a' && h <= 'f') cp += h - 'a' + 10;
+                            else if (h >= 'A' && h <= 'F') cp += h - 'A' + 10;
+                        }
+                        i += 4;
+                        if (cp < 0x80) {
+                            val += (char)cp;
+                        } else if (cp < 0x800) {
+                            val += (char)(0xC0 | (cp >> 6));
+                            val += (char)(0x80 | (cp & 0x3F));
+                        } else {
+                            val += (char)(0xE0 | (cp >> 12));
+                            val += (char)(0x80 | ((cp >> 6) & 0x3F));
+                            val += (char)(0x80 | (cp & 0x3F));
+                        }
+                    }
+                    break;
+                }
+                default: val += json[i]; break;
+            }
+            esc = false;
+        } else if (json[i] == '\\') {
+            esc = true;
+        } else if (json[i] == '"') {
+            break;
+        } else {
+            val += json[i];
+        }
+    }
+    return val;
+}
+
+std::string ExtractOllamaMarkdown(const std::string& ollamaResponse) {
+    std::string response = ExtractJSONString(ollamaResponse, "response");
+    if (response.empty()) return "";
+    std::string md = ExtractJSONString(response, "markdown");
+    if (!md.empty()) return md;
+    std::string content = ExtractJSONString(response, "content");
+    if (!content.empty()) return content;
+    std::string t = trim(response);
+    if (!t.empty() && t.front() == '{') return "";
+    return response;
+}
+
+std::string BuildOllamaStructuredPrompt(const std::string& prompt) {
+    return prompt +
+        "\n\nReturn exactly one JSON object and no surrounding prose. "
+        "Use this schema: {\"markdown\":\"...\"}. "
+        "The markdown value must contain the complete Markdown output.";
+}
